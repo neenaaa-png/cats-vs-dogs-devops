@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Cats vs Dogs</title>
+    <style>
+        body {
+            font-family: Arial;
+            text-align: center;
+            background: #e8f0fe;
+            padding: 50px;
+        }
+        button {
+            padding: 20px;
+            margin: 15px;
+            font-size: 22px;
+            cursor: pointer;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Cats vs Dogs Voting Application</h1>
+    <h2>Version 2.0</h2>
+    <p>Choose your favourite pet!</p>
+
+    <button onclick="vote('cat')">🐱 Cats</button>
+    <button onclick="vote('dog')">🐶 Dogs</button>
+
+    <h2 id="result"></h2>
+
+    <script>
+        let cats = 0;
+        let dogs = 0;
+
+        function vote(pet) {
+            if (pet === 'cat') cats++;
+            else dogs++;
+
+            document.getElementById('result').innerText =
+                'Cats: ' + cats + ' | Dogs: ' + dogs;
+        }
+    </script>
+</body>
+</html>

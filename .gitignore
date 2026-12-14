@@ -1,0 +1,6 @@
+secret.yaml
+.env
+*.pem
+*.key
+kubeconfig
+.kube/
