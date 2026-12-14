@@ -3,49 +3,33 @@ name: Cats vs Dogs CI-CD
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-test-deploy:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
 
     env:
-      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cats-vs-dogs
+      IMAGE: annieneena03/cats-vs-dogs
       TAG: ${{ github.sha }}
-
-    defaults:
-      run:
-        shell: pwsh
 
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Build application Docker image
-        run: docker build -t "${env:IMAGE}:${env:TAG}" .
+      - name: Build Docker image
+        run: docker build -t "$IMAGE:$TAG" .
 
       - name: Test application
         run: |
-          docker run -d --name cats-test -p 8085:80 "${env:IMAGE}:${env:TAG}"
-          try {
-            $passed = $false
-            for ($i = 0; $i -lt 20; $i++) {
-              try {
-                $response = Invoke-WebRequest -Uri http://localhost:8085 -TimeoutSec 5
-                if ($response.StatusCode -eq 200) {
-                  $passed = $true
-                  break
-                }
-              } catch {
-                Start-Sleep -Seconds 3
-              }
-            }
-            if (-not $passed) {
-              throw "Application test failed"
-            }
-            Write-Output "Application test passed"
-          } finally {
-            docker rm -f cats-test
-          }
+          docker run -d --name cats-test -p 8080:80 "$IMAGE:$TAG"
+          trap 'docker rm -f cats-test' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://localhost:8080 -o page.html
+          grep -q "Cats vs Dogs" page.html
+          echo "Application test passed"
 
       - name: Login to Docker Hub
         uses: docker/login-action@v3
@@ -54,13 +38,25 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Push Docker image
-        run: docker push "${env:IMAGE}:${env:TAG}"
+        run: docker push "$IMAGE:$TAG"
+
+      - name: Create Kubernetes cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: cats-cluster
 
       - name: Deploy to Kubernetes
         run: |
-          kubectl set image deployment/cats-vs-dogs "cats-vs-dogs=${env:IMAGE}:${env:TAG}"
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          kubectl rollout status deployment/cats-vs-dogs --timeout=180s
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          kubectl apply -f deployment.yaml
+          kubectl apply -f service.yaml
+          kubectl set image deployment/cats-vs-dogs cats-vs-dogs="$IMAGE:$TAG"
+          kubectl rollout status deployment/cats-vs-dogs --timeout=300s
+
+      - name: Verify Kubernetes deployment
+        run: |
+          kubectl get nodes
           kubectl get deployments
           kubectl get pods
+          kubectl get services
+          kubectl get deployment cats-vs-dogs -o wide
+          kubectl rollout history deployment/cats-vs-dogs
