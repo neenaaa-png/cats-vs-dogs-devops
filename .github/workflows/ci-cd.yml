@@ -1,0 +1,66 @@
+name: Cats vs Dogs CI-CD
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-test-deploy:
+    runs-on: self-hosted
+
+    env:
+      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cats-vs-dogs
+      TAG: ${{ github.sha }}
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Build application Docker image
+        run: docker build -t "${env:IMAGE}:${env:TAG}" .
+
+      - name: Test application
+        run: |
+          docker run -d --name cats-test -p 8085:80 "${env:IMAGE}:${env:TAG}"
+          try {
+            $passed = $false
+            for ($i = 0; $i -lt 20; $i++) {
+              try {
+                $response = Invoke-WebRequest -Uri http://localhost:8085 -TimeoutSec 5
+                if ($response.StatusCode -eq 200) {
+                  $passed = $true
+                  break
+                }
+              } catch {
+                Start-Sleep -Seconds 3
+              }
+            }
+            if (-not $passed) {
+              throw "Application test failed"
+            }
+            Write-Output "Application test passed"
+          } finally {
+            docker rm -f cats-test
+          }
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push Docker image
+        run: docker push "${env:IMAGE}:${env:TAG}"
+
+      - name: Deploy to Kubernetes
+        run: |
+          kubectl set image deployment/cats-vs-dogs "cats-vs-dogs=${env:IMAGE}:${env:TAG}"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          kubectl rollout status deployment/cats-vs-dogs --timeout=180s
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          kubectl get deployments
+          kubectl get pods
