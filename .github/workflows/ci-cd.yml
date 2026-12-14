@@ -23,7 +23,7 @@ jobs:
       - name: Build Docker image
         run: docker build -t "$IMAGE:$TAG" .
 
-          - name: Test application
+      - name: Test application
         run: |
           docker run -d --name cats-test -p 8080:80 "$IMAGE:$TAG"
           trap 'docker logs cats-test; docker rm -f cats-test' EXIT
